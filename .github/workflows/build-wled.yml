@@ -1,0 +1,61 @@
+name: Build custom WLED 0.16.x (ESP32)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-wled.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build WLED ESP32 firmware
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this configuration repository
+        uses: actions/checkout@v4
+
+      - name: Checkout official WLED 0.16.x source
+        uses: actions/checkout@v4
+        with:
+          repository: wled/WLED
+          ref: 16_x
+          path: WLED
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: "WLED/.nvmrc"
+          cache: npm
+          cache-dependency-path: WLED/package-lock.json
+
+      - name: Build WLED web interface
+        working-directory: WLED
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: WLED/requirements.txt
+
+      - name: Install PlatformIO
+        working-directory: WLED
+        run: pip install -r requirements.txt
+
+      - name: Compile ESP32 firmware
+        working-directory: WLED
+        run: pio run -e esp32dev
+
+      - name: Upload firmware binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA-VI-WLED-ESP32-0.16x
+          path: WLED/build_output/release/*.bin
+          if-no-files-found: error
+          retention-days: 30
