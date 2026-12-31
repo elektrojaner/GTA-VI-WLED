@@ -57,7 +57,7 @@ jobs:
                 level = age >= 1200 ? 255 : uint8_t((age * 255UL) / 1200UL);
               }
               if (elapsed >= 7500) {
-                level = uint8_t(192 + (sin8(uint8_t((elapsed - 7500) / 12)) >> 2));
+                level = uint8_t(192 + ((uint8_t)((((elapsed - 7500) / 12) & 0xFF) < 128 ? (((elapsed - 7500) / 12) & 0xFF) : (255 - (((elapsed - 7500) / 12) & 0xFF))) >> 1));
               }
               const uint32_t color = color_blend(0, base, level);
               for (uint16_t led = first[word]; led <= last[word]; led++) {
@@ -78,7 +78,7 @@ jobs:
           end = s.find("\n}", pos)
           if end < 0:
               raise SystemExit("Could not find end of setupEffectData()")
-          s = s[:end] + "\\n  addEffect(255, &mode_gta_word_reveal, _data_FX_MODE_GTA_WORD_REVEAL);" + s[end:]
+          s = s[:end] + "\n  addEffect(255, &mode_gta_word_reveal, _data_FX_MODE_GTA_WORD_REVEAL);" + s[end:]
           p.write_text(s)
           print("Injected GTA Word Reveal into WLED FX.cpp")
           PY
