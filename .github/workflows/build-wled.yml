@@ -140,7 +140,7 @@ jobs:
             for (uint8_t i = 33; i <= 47; i++) SEGMENT.setPixelColor(i, wordColor);
           }
           static const char _data_FX_MODE_GTA_WORD_REVEAL[] PROGMEM = "GTA Word Reveal@; ;";
-
+          """
           if anchor not in s:
               raise SystemExit("Could not find effect insertion point in FX.cpp")
           s = s.replace(anchor, effect + anchor, 1)
