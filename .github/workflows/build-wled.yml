@@ -42,97 +42,105 @@ jobs:
               raise SystemExit("GTA effect already present; refusing duplicate patch")
           anchor = "// effect functions"
           effect = r"""
-          // GTA VI sign: one-shot purple-to-gold sweep, sequential white word reveal, then breathing text + sunset flow.
+          // GTA VI sign: smooth mapped sweep, word flashes, then sunset flow + white breathing.
           static void mode_gta_word_reveal(void) {
-            if (SEGENV.call == 0) SEGENV.step = strip.now;
+            // Use a marker in aux0 so initialization is independent of call-count quirks.
+            if (SEGENV.aux0 != 0x4754) {
+              SEGENV.aux0 = 0x4754;
+              SEGENV.step = strip.now;
+            }
             const uint32_t elapsed = strip.now - SEGENV.step;
             const uint32_t white = RGBW32(255, 255, 255, 0);
-            const uint16_t groupCount = 11;
-            const uint8_t groups[groupCount][4] = {
-              {1,17,18,255}, {19,16,2,255}, {20,15,3,255}, {21,14,4,255},
-              {22,5,255,255}, {23,6,255,255}, {24,7,255,255}, {25,13,8,255},
-              {26,29,12,9}, {27,28,11,10}, {30,31,32,33}
+
+            // Physical rows, bottom to top. WLED indices are the user's 1-based numbers minus one.
+            // The entire upper row is one group: 27,28,30,31,32,33,11,10 (user numbering).
+            const uint8_t groupCounts[10] = {3,3,3,3,2,2,2,3,4,8};
+            const uint8_t groups[10][8] = {
+              {0,16,17,255,255,255,255,255},
+              {18,15,1,255,255,255,255,255},
+              {19,14,2,255,255,255,255,255},
+              {20,13,3,255,255,255,255,255},
+              {21,4,255,255,255,255,255,255},
+              {22,5,255,255,255,255,255,255},
+              {23,6,255,255,255,255,255,255},
+              {24,12,7,255,255,255,255,255},
+              {25,28,11,8,255,255,255,255},
+              {26,27,29,30,31,32,10,9}
+            };
+            const uint8_t palette[10][3] = {
+              {105,0,190},{135,0,220},{170,0,205},{205,0,175},{235,20,125},
+              {255,45,80},{255,75,45},{255,105,25},{255,155,15},{255,205,25}
             };
 
-            // Stage 1: the perimeter lights from purple at the bottom to gold at the top.
-            const uint32_t stepMs = 170;
-            const uint32_t tailMs = 680;
-            const uint32_t sweepMs = groupCount * stepMs + tailMs;
-            const uint32_t blackoutEnd = sweepMs + 450;
-            const uint32_t grandStart = blackoutEnd;
-            const uint32_t theftStart = grandStart + 480;
-            const uint32_t autoStart  = theftStart + 480;
-            const uint32_t breatheStart = autoStart + 480;
+            const uint32_t rowMs = 360;
+            const uint32_t tailMs = 1050;
+            const uint32_t sweepMs = 9 * rowMs + tailMs;
+            const uint32_t blackoutEnd = sweepMs + 500;
+            const uint32_t grandOn = blackoutEnd;
+            const uint32_t grandOff = grandOn + 360;
+            const uint32_t theftOn = grandOff + 260;
+            const uint32_t theftOff = theftOn + 360;
+            const uint32_t autoOn = theftOff + 260;
+            const uint32_t autoOff = autoOn + 360;
+            const uint32_t allOn = autoOff + 260;
+            const uint32_t finalStart = allOn + 650;
 
-            for (uint16_t led = 0; led < 49; led++) SEGMENT.setPixelColor(led, 0);
+            SEGMENT.fill(0);
 
+            // Smooth travelling head with a long, fading tail.
             if (elapsed < sweepMs) {
-              const uint8_t sunset[11][3] = {
-                {105, 0, 190}, {135, 0, 220}, {170, 0, 205},
-                {205, 0, 175}, {235, 20, 125}, {255, 45, 80},
-                {255, 75, 45}, {255, 105, 25}, {255, 135, 15},
-                {255, 170, 10}, {255, 205, 25}
-              };
-              for (uint8_t g = 0; g < groupCount; g++) {
-                int32_t age = int32_t(elapsed) - int32_t(g * stepMs);
+              for (uint8_t g = 0; g < 10; g++) {
+                int32_t age = int32_t(elapsed) - int32_t(g * rowMs);
                 if (age < 0 || age >= int32_t(tailMs)) continue;
-                uint8_t level = uint8_t(255 - ((age * 255) / int32_t(tailMs)));
-                uint32_t hue = RGBW32(sunset[g][0], sunset[g][1], sunset[g][2], 0);
-                uint32_t c = color_blend(0, hue, level);
-                for (uint8_t j = 0; j < 4; j++) {
-                  uint8_t led = groups[g][j];
-                  if (led != 255) SEGMENT.setPixelColor(led, c);
-                }
+                uint16_t x = uint16_t(age * 255 / tailMs);
+                uint8_t fade = uint8_t(255 - x);
+                // Ease the tail to avoid hard, stepped-looking edges.
+                fade = uint8_t((uint16_t(fade) * fade) / 255);
+                uint32_t c = RGBW32(
+                  uint8_t(uint16_t(palette[g][0]) * fade / 255),
+                  uint8_t(uint16_t(palette[g][1]) * fade / 255),
+                  uint8_t(uint16_t(palette[g][2]) * fade / 255), 0);
+                for (uint8_t j = 0; j < groupCounts[g]; j++) SEGMENT.setPixelColor(groups[g][j], c);
               }
               return;
             }
 
-            // Stage 2: everything goes completely dark.
+            // Full blackout before the lettering sequence.
             if (elapsed < blackoutEnd) return;
 
-            // Stage 3: flash each word in order: GRAND, then THEFT, then AUTO.
-            // Each word stays lit once revealed; all three then breathe together.
-            if (elapsed < breatheStart) {
-              if (elapsed >= grandStart) {
-                for (uint16_t led = 34; led <= 39; led++) SEGMENT.setPixelColor(led, white);
-              }
-              if (elapsed >= theftStart) {
-                for (uint16_t led = 40; led <= 45; led++) SEGMENT.setPixelColor(led, white);
-              }
-              if (elapsed >= autoStart) {
-                for (uint16_t led = 46; led <= 48; led++) SEGMENT.setPixelColor(led, white);
-              }
+            // Each word flashes on, then off, before the next word.
+            if (elapsed < finalStart) {
+              if (elapsed >= grandOn && elapsed < grandOff)
+                for (uint8_t i = 33; i <= 38; i++) SEGMENT.setPixelColor(i, white);
+              if (elapsed >= theftOn && elapsed < theftOff)
+                for (uint8_t i = 39; i <= 44; i++) SEGMENT.setPixelColor(i, white);
+              if (elapsed >= autoOn && elapsed < autoOff)
+                for (uint8_t i = 45; i <= 47; i++) SEGMENT.setPixelColor(i, white);
+              if (elapsed >= allOn)
+                for (uint8_t i = 33; i <= 47; i++) SEGMENT.setPixelColor(i, white);
               return;
             }
 
-            // Stage 4: lettering breathes in white while the background starts its sunset flow.
-            const uint8_t sunset[11][3] = {
-              {105, 0, 190}, {135, 0, 220}, {170, 0, 205},
-              {205, 0, 175}, {235, 20, 125}, {255, 45, 80},
-              {255, 75, 45}, {255, 105, 25}, {255, 135, 15},
-              {255, 170, 10}, {255, 205, 25}
-            };
-            uint32_t flowTime = elapsed - breatheStart;
-            uint8_t phase = uint8_t(flowTime / 18);
-            for (uint8_t g = 0; g < groupCount; g++) {
-              uint8_t distance = uint8_t(phase - uint8_t(g * 23));
-              uint8_t level = distance < 128 ? uint8_t(220 - distance) : 35;
-              uint32_t hue = RGBW32(sunset[g][0], sunset[g][1], sunset[g][2], 0);
-              uint32_t c = color_blend(0, hue, level);
-              for (uint8_t j = 0; j < 4; j++) {
-                uint8_t led = groups[g][j];
-                if (led != 255) SEGMENT.setPixelColor(led, c);
-              }
+            // Final state: sunset gradient flows around the frame; all lettering breathes white.
+            const uint32_t flowTime = elapsed - finalStart;
+            for (uint8_t g = 0; g < 10; g++) {
+              uint8_t phase = uint8_t((flowTime / 16 + g * 25) & 0xFF);
+              uint8_t wave = (phase < 128) ? phase * 2 : (255 - phase) * 2;
+              uint8_t level = uint8_t(55 + uint16_t(wave) * 200 / 255);
+              uint32_t c = RGBW32(
+                uint8_t(uint16_t(palette[g][0]) * level / 255),
+                uint8_t(uint16_t(palette[g][1]) * level / 255),
+                uint8_t(uint16_t(palette[g][2]) * level / 255), 0);
+              for (uint8_t j = 0; j < groupCounts[g]; j++) SEGMENT.setPixelColor(groups[g][j], c);
             }
-            uint8_t breathPhase = uint8_t(flowTime / 12);
+            uint8_t breathPhase = uint8_t(flowTime / 18);
             uint8_t breath = (breathPhase < 128) ? uint8_t(breathPhase * 2) : uint8_t((255 - breathPhase) * 2);
-            uint8_t wordLevel = uint8_t(105 + (uint16_t(breath) * 150 / 255));
+            uint8_t wordLevel = uint8_t(90 + uint16_t(breath) * 165 / 255);
             uint32_t wordColor = color_blend(0, white, wordLevel);
-            for (uint16_t led = 34; led <= 48; led++) SEGMENT.setPixelColor(led, wordColor);
+            for (uint8_t i = 33; i <= 47; i++) SEGMENT.setPixelColor(i, wordColor);
           }
           static const char _data_FX_MODE_GTA_WORD_REVEAL[] PROGMEM = "GTA Word Reveal@; ;";
 
-          """
           if anchor not in s:
               raise SystemExit("Could not find effect insertion point in FX.cpp")
           s = s.replace(anchor, effect + anchor, 1)
