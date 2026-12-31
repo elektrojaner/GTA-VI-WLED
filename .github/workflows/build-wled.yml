@@ -1,4 +1,4 @@
-name: Build custom WLED 0.16.x (ESP32)
+name: Build custom WLED 0.16.x (ESP32-C3)
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build WLED ESP32 firmware
+    name: Build WLED ESP32-C3 firmware
     runs-on: ubuntu-latest
     steps:
       - name: Checkout this configuration repository
@@ -48,14 +48,14 @@ jobs:
         working-directory: WLED
         run: pip install -r requirements.txt
 
-      - name: Compile ESP32 firmware
+      - name: Compile ESP32-C3 firmware
         working-directory: WLED
-        run: pio run -e esp32dev
+        run: pio run -e esp32c3dev
 
       - name: Upload firmware binaries
         uses: actions/upload-artifact@v4
         with:
-          name: GTA-VI-WLED-ESP32-0.16x
+          name: GTA-VI-WLED-ESP32-C3-0.16x
           path: WLED/build_output/release/*.bin
           if-no-files-found: error
           retention-days: 30
