@@ -75,7 +75,7 @@ jobs:
           pos = s.find(setup)
           if pos < 0:
               raise SystemExit("Could not find setupEffectData()")
-          end = s.find("\\n}", pos)
+          end = s.find("\n}", pos)
           if end < 0:
               raise SystemExit("Could not find end of setupEffectData()")
           s = s[:end] + "\\n  addEffect(255, &mode_gta_word_reveal, _data_FX_MODE_GTA_WORD_REVEAL);" + s[end:]
