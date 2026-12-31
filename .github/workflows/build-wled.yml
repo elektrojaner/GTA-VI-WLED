@@ -42,9 +42,8 @@ jobs:
               raise SystemExit("GTA effect already present; refusing duplicate patch")
           anchor = "// effect functions"
           effect = r"""
-          // GTA VI sign: one-shot startup, sunset perimeter flow, breathing white lettering.
+          // GTA VI sign: one-shot purple-to-gold sweep, sequential white word reveal, then breathing text + sunset flow.
           static void mode_gta_word_reveal(void) {
-            // SEGENV.step is 32-bit; unlike aux0 it will not wrap after ~65 seconds.
             if (SEGENV.call == 0) SEGENV.step = strip.now;
             const uint32_t elapsed = strip.now - SEGENV.step;
             const uint32_t white = RGBW32(255, 255, 255, 0);
@@ -54,21 +53,32 @@ jobs:
               {22,5,255,255}, {23,6,255,255}, {24,7,255,255}, {25,13,8,255},
               {26,29,12,9}, {27,28,11,10}, {30,31,32,33}
             };
+
+            // Stage 1: the perimeter lights from purple at the bottom to gold at the top.
             const uint32_t stepMs = 170;
             const uint32_t tailMs = 680;
             const uint32_t sweepMs = groupCount * stepMs + tailMs;
             const uint32_t blackoutEnd = sweepMs + 450;
-            const uint32_t flashEnd = blackoutEnd + 850;
+            const uint32_t grandStart = blackoutEnd;
+            const uint32_t theftStart = grandStart + 480;
+            const uint32_t autoStart  = theftStart + 480;
+            const uint32_t breatheStart = autoStart + 480;
 
             for (uint16_t led = 0; led < 49; led++) SEGMENT.setPixelColor(led, 0);
 
-            // Startup: white sweep from bottom to top with a fading tail.
             if (elapsed < sweepMs) {
+              const uint8_t sunset[11][3] = {
+                {105, 0, 190}, {135, 0, 220}, {170, 0, 205},
+                {205, 0, 175}, {235, 20, 125}, {255, 45, 80},
+                {255, 75, 45}, {255, 105, 25}, {255, 135, 15},
+                {255, 170, 10}, {255, 205, 25}
+              };
               for (uint8_t g = 0; g < groupCount; g++) {
                 int32_t age = int32_t(elapsed) - int32_t(g * stepMs);
                 if (age < 0 || age >= int32_t(tailMs)) continue;
                 uint8_t level = uint8_t(255 - ((age * 255) / int32_t(tailMs)));
-                uint32_t c = color_blend(0, white, level);
+                uint32_t hue = RGBW32(sunset[g][0], sunset[g][1], sunset[g][2], 0);
+                uint32_t c = color_blend(0, hue, level);
                 for (uint8_t j = 0; j < 4; j++) {
                   uint8_t led = groups[g][j];
                   if (led != 255) SEGMENT.setPixelColor(led, c);
@@ -77,25 +87,33 @@ jobs:
               return;
             }
 
-            // Full blackout, then a bright white lettering flash that fades away.
+            // Stage 2: everything goes completely dark.
             if (elapsed < blackoutEnd) return;
-            if (elapsed < flashEnd) {
-              uint32_t age = elapsed - blackoutEnd;
-              uint8_t level = age < 300 ? 255 : uint8_t(255 - ((age - 300) * 255UL / 550UL));
-              uint32_t c = color_blend(0, white, level);
-              for (uint16_t led = 34; led <= 48; led++) SEGMENT.setPixelColor(led, c);
+
+            // Stage 3: flash each word in order: GRAND, then THEFT, then AUTO.
+            // Each word stays lit once revealed; all three then breathe together.
+            if (elapsed < breatheStart) {
+              if (elapsed >= grandStart) {
+                for (uint16_t led = 34; led <= 39; led++) SEGMENT.setPixelColor(led, white);
+              }
+              if (elapsed >= theftStart) {
+                for (uint16_t led = 40; led <= 45; led++) SEGMENT.setPixelColor(led, white);
+              }
+              if (elapsed >= autoStart) {
+                for (uint16_t led = 46; led <= 48; led++) SEGMENT.setPixelColor(led, white);
+              }
               return;
             }
 
-            // Continuous sunset flow across the perimeter, bottom purple to top gold.
+            // Stage 4: lettering breathes in white while the background starts its sunset flow.
             const uint8_t sunset[11][3] = {
-              {82, 0, 170}, {125, 0, 205}, {175, 0, 190},
-              {220, 0, 145}, {245, 35, 95}, {255, 65, 55},
-              {255, 95, 30}, {255, 125, 18}, {255, 155, 12},
-              {255, 180, 8}, {255, 205, 25}
+              {105, 0, 190}, {135, 0, 220}, {170, 0, 205},
+              {205, 0, 175}, {235, 20, 125}, {255, 45, 80},
+              {255, 75, 45}, {255, 105, 25}, {255, 135, 15},
+              {255, 170, 10}, {255, 205, 25}
             };
-            uint32_t t = elapsed - flashEnd;
-            uint8_t phase = uint8_t(t / 18);
+            uint32_t flowTime = elapsed - breatheStart;
+            uint8_t phase = uint8_t(flowTime / 18);
             for (uint8_t g = 0; g < groupCount; g++) {
               uint8_t distance = uint8_t(phase - uint8_t(g * 23));
               uint8_t level = distance < 128 ? uint8_t(220 - distance) : 35;
@@ -106,10 +124,8 @@ jobs:
                 if (led != 255) SEGMENT.setPixelColor(led, c);
               }
             }
-
-            // The complete GRAND THEFT AUTO lettering breathes in pure white.
-            uint8_t breath = sin8(uint8_t(t / 12));
-            uint8_t wordLevel = uint8_t(125 + (uint16_t(breath) * 130 / 255));
+            uint8_t breath = sin8(uint8_t(flowTime / 12));
+            uint8_t wordLevel = uint8_t(105 + (uint16_t(breath) * 150 / 255));
             uint32_t wordColor = color_blend(0, white, wordLevel);
             for (uint16_t led = 34; led <= 48; led++) SEGMENT.setPixelColor(led, wordColor);
           }
