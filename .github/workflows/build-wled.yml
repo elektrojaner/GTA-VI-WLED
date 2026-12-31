@@ -31,6 +31,58 @@ jobs:
           cache: npm
           cache-dependency-path: WLED/package-lock.json
 
+      - name: Inject GTA word reveal effect
+        working-directory: WLED
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("wled00/FX.cpp")
+          s = p.read_text()
+          if "mode_gta_word_reveal" in s:
+              raise SystemExit("GTA effect already present; refusing duplicate patch")
+          anchor = "// effect functions"
+          effect = r"""
+          // GTA VI sign: reveal GRAND, THEFT and AUTO in sequence, then breathe.
+          static void mode_gta_word_reveal(void) {
+            if (SEGENV.call == 0) SEGENV.aux0 = strip.now;
+            const uint32_t elapsed = uint32_t(strip.now - SEGENV.aux0);
+            const uint32_t base = SEGCOLOR(0);
+            const uint16_t starts[3] = {0, 2500, 5000};
+            const uint16_t first[3]  = {34, 40, 46};
+            const uint16_t last[3]   = {39, 45, 48};
+            for (uint8_t word = 0; word < 3; word++) {
+              uint8_t level = 0;
+              if (elapsed >= starts[word]) {
+                uint32_t age = elapsed - starts[word];
+                level = age >= 1200 ? 255 : uint8_t((age * 255UL) / 1200UL);
+              }
+              if (elapsed >= 7500) {
+                level = uint8_t(192 + (sin8(uint8_t((elapsed - 7500) / 12)) >> 2));
+              }
+              const uint32_t color = color_blend(0, base, level);
+              for (uint16_t led = first[word]; led <= last[word]; led++) {
+                strip.setPixelColor(led, color);
+              }
+            }
+          }
+          static const char _data_FX_MODE_GTA_WORD_REVEAL[] PROGMEM = "GTA Word Reveal@; ;";
+          
+          """
+          if anchor not in s:
+              raise SystemExit("Could not find effect insertion point in FX.cpp")
+          s = s.replace(anchor, effect + anchor, 1)
+          setup = "void WS2812FX::setupEffectData()"
+          pos = s.find(setup)
+          if pos < 0:
+              raise SystemExit("Could not find setupEffectData()")
+          end = s.find("\\n}", pos)
+          if end < 0:
+              raise SystemExit("Could not find end of setupEffectData()")
+          s = s[:end] + "\\n  addEffect(255, &mode_gta_word_reveal, _data_FX_MODE_GTA_WORD_REVEAL);" + s[end:]
+          p.write_text(s)
+          print("Injected GTA Word Reveal into WLED FX.cpp")
+          PY
+
       - name: Build WLED web interface
         working-directory: WLED
         run: |
