@@ -124,7 +124,7 @@ jobs:
                 if (led != 255) SEGMENT.setPixelColor(led, c);
               }
             }
-            uint8_t breath = sin8(uint8_t(flowTime / 12));
+            uint8_t breathPhase = uint8_t(flowTime / 12);\n            uint8_t breath = (breathPhase < 128) ? uint8_t(breathPhase * 2) : uint8_t((255 - breathPhase) * 2);
             uint8_t wordLevel = uint8_t(105 + (uint16_t(breath) * 150 / 255));
             uint32_t wordColor = color_blend(0, white, wordLevel);
             for (uint16_t led = 34; led <= 48; led++) SEGMENT.setPixelColor(led, wordColor);
