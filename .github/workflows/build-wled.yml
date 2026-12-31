@@ -45,7 +45,7 @@ jobs:
           // GTA VI sign: reveal GRAND, THEFT and AUTO in sequence, then breathe.
           static void mode_gta_word_reveal(void) {
             if (SEGENV.call == 0) SEGENV.aux0 = strip.now;
-            const uint32_t elapsed = uint32_t(strip.now - SEGENV.aux0);
+            const uint16_t elapsed = uint16_t(strip.now - SEGENV.aux0);
             const uint32_t base = SEGCOLOR(0);
             const uint16_t starts[3] = {0, 2500, 5000};
             const uint16_t first[3]  = {34, 40, 46};
