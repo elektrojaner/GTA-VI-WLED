@@ -47,7 +47,7 @@ jobs:
             if (SEGENV.call == 0) SEGENV.aux0 = strip.now;
             const uint16_t elapsed = uint16_t(strip.now - SEGENV.aux0);
             const uint32_t base = SEGCOLOR(0);
-            const uint16_t groupCount = 12;
+            const uint16_t groupCount = 11;
             const uint8_t groups[groupCount][4] = {
               {1,17,18,255}, {19,16,2,255}, {20,15,3,255}, {21,14,4,255},
               {22,5,255,255}, {23,6,255,255}, {24,7,255,255}, {25,13,8,255},
