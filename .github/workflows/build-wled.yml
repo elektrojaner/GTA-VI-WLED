@@ -59,7 +59,7 @@ jobs:
             const uint16_t blackoutEnd = sweepMs + 450;
             const uint16_t flashEnd = blackoutEnd + 850;
 
-            for (uint16_t led = 0; led < 49; led++) strip.setPixelColor(led, 0);
+            for (uint16_t led = 0; led < 49; led++) SEGMENT.setPixelColor(led, 0);
 
             if (elapsed < sweepMs) {
               for (uint8_t g = 0; g < groupCount; g++) {
@@ -69,7 +69,7 @@ jobs:
                 uint32_t c = color_blend(0, base, level);
                 for (uint8_t j = 0; j < 4; j++) {
                   uint8_t led = groups[g][j];
-                  if (led != 255) strip.setPixelColor(led, c);
+                  if (led != 255) SEGMENT.setPixelColor(led, c);
                 }
               }
               return;
@@ -81,7 +81,7 @@ jobs:
               uint16_t age = elapsed - blackoutEnd;
               uint8_t level = age < 300 ? 255 : uint8_t(255 - ((age - 300) * 255UL / 550UL));
               uint32_t c = color_blend(0, base, level);
-              for (uint16_t led = 34; led <= 48; led++) strip.setPixelColor(led, c);
+              for (uint16_t led = 34; led <= 48; led++) SEGMENT.setPixelColor(led, c);
               return;
             }
 
@@ -98,12 +98,12 @@ jobs:
               uint32_t c = color_blend(0, hue, level);
               for (uint8_t j = 0; j < 4; j++) {
                 uint8_t led = groups[g][j];
-                if (led != 255) strip.setPixelColor(led, c);
+                if (led != 255) SEGMENT.setPixelColor(led, c);
               }
             }
             uint8_t wordLevel = uint8_t(150 + ((phase < 128 ? phase : 255 - phase) * 105UL / 127UL));
             uint32_t wordColor = color_blend(0, gold, wordLevel);
-            for (uint16_t led = 34; led <= 48; led++) strip.setPixelColor(led, wordColor);
+            for (uint16_t led = 34; led <= 48; led++) SEGMENT.setPixelColor(led, wordColor);
           }
           static const char _data_FX_MODE_GTA_WORD_REVEAL[] PROGMEM = "GTA Word Reveal@; ;";
 
