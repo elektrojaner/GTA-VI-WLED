@@ -16,6 +16,9 @@ class LEDCanvas(QWidget):
         self.colors = [QColor("#272b36") for _ in self.layout_points]
         self.selected = set()
         self.on_select = None
+        self.drag_index = None
+        self.drag_start = None
+        self.drag_positions = {}
         self.setMouseTracking(True)
 
     @staticmethod
@@ -52,6 +55,8 @@ class LEDCanvas(QWidget):
         p.end()
 
     def mousePressEvent(self,e):
+        if e.button() != Qt.LeftButton:
+            return
         r=self.rect().adjusted(28,24,-28,-24); best=None; dist=1e9
         for i,(x,y) in enumerate(self.layout_points):
             d=QPointF(r.left()+x*r.width(),r.top()+y*r.height())-e.position()
@@ -61,9 +66,32 @@ class LEDCanvas(QWidget):
             if e.modifiers() & Qt.ControlModifier:
                 if best in self.selected: self.selected.remove(best)
                 else: self.selected.add(best)
-            else: self.selected={best}
+            elif best not in self.selected:
+                self.selected={best}
             if self.on_select: self.on_select(sorted(self.selected))
+            if best in self.selected:
+                self.drag_index=best
+                self.drag_start=e.position()
+                self.drag_positions={i:self.layout_points[i] for i in self.selected}
             self.update()
+
+    def mouseMoveEvent(self,e):
+        if self.drag_index is None or self.drag_start is None or not (e.buttons() & Qt.LeftButton):
+            return
+        r=self.rect().adjusted(28,24,-28,-24)
+        if r.width()<=0 or r.height()<=0:
+            return
+        delta=e.position()-self.drag_start
+        dx=delta.x()/r.width(); dy=delta.y()/r.height()
+        for i,(ox,oy) in self.drag_positions.items():
+            self.layout_points[i]=(max(0.0,min(1.0,ox+dx)),max(0.0,min(1.0,oy+dy)))
+        self.update()
+
+    def mouseReleaseEvent(self,e):
+        if e.button()==Qt.LeftButton:
+            self.drag_index=None
+            self.drag_start=None
+            self.drag_positions={}
 
 class Timeline(QWidget):
     def __init__(self):
@@ -130,7 +158,7 @@ class MainWindow(QMainWindow):
             b=QPushButton(""); b.setFixedSize(42,32); b.setStyleSheet(f"background:{c};border:1px solid #566071;border-radius:5px")
             b.clicked.connect(lambda checked=False,col=c:self.set_selected_color(col)); palette.addWidget(b,i//4,i%4)
         rv.addLayout(palette); rv.addStretch()
-        note=QLabel("Tip: Ctrl + click selects multiple LEDs. This build is an early preview prototype.")
+        note=QLabel("Drag LEDs to reposition. Ctrl + click selects multiple LEDs; drag any selected LED to move the group. Save your layout in the project.")
         note.setWordWrap(True); note.setStyleSheet("color:#8792a4;font-size:11px"); rv.addWidget(note)
         split.addWidget(right); split.setSizes([1000,300])
         bottom=QFrame(); bottom.setObjectName("panel"); bv=QVBoxLayout(bottom); bv.setContentsMargins(10,6,10,6)
