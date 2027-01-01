@@ -33,7 +33,24 @@ class LEDCanvas(QWidget):
         for idx in range(33,48):
             pts.append((idx, .12+(idx-33)*.054, .94))
         pts.sort(key=lambda p:p[0])
+        pts.append((48, .92, .94))
+        pts.sort(key=lambda p:p[0])
         return [(x,y) for _,x,y in pts]
+
+    def set_led_count(self, count):
+        count = max(1, min(512, int(count)))
+        old_count = len(self.layout_points)
+        if count < old_count:
+            self.layout_points = self.layout_points[:count]
+            self.colors = self.colors[:count]
+            self.selected = {i for i in self.selected if i < count}
+        elif count > old_count:
+            for i in range(old_count, count):
+                col = i % 16
+                row = i // 16
+                self.layout_points.append(((col + 1) / 17, min(.96, .08 + row * .12)))
+                self.colors.append(QColor("#272b36"))
+        self.update()
 
     def paintEvent(self, event):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
@@ -145,6 +162,12 @@ class MainWindow(QMainWindow):
         self.speed.setFixedWidth(120); controls.addWidget(self.speed); lv.addLayout(controls); split.addWidget(left)
         right=QFrame(); right.setObjectName("panel"); right.setMinimumWidth(270); right.setMaximumWidth(330)
         rv=QVBoxLayout(right); rv.setContentsMargins(14,14,14,14); rv.addWidget(QLabel("<b>PROPERTIES</b>"))
+        rv.addWidget(self.section_label("LED SETUP"))
+        count_row=QHBoxLayout(); count_row.addWidget(QLabel("LED count"))
+        self.led_count=QSpinBox(); self.led_count.setRange(1,512); self.led_count.setValue(49)
+        self.led_count.setSuffix(" LEDs"); self.led_count.valueChanged.connect(self.change_led_count)
+        count_row.addWidget(self.led_count); rv.addLayout(count_row)
+        rv.addWidget(QLabel("Added LEDs appear on the canvas and can be moved."))
         self.sel_label=QLabel("No LED selected"); rv.addWidget(self.sel_label)
         self.color_btn=QPushButton("Choose LED color"); self.color_btn.clicked.connect(self.choose_color); rv.addWidget(self.color_btn)
         rv.addWidget(self.section_label("ANIMATION"))
@@ -167,6 +190,11 @@ class MainWindow(QMainWindow):
 
     def section_label(self,t):
         l=QLabel(t); l.setStyleSheet("font-size:11px;font-weight:700;color:#62d6c5;letter-spacing:1px;margin-top:12px"); return l
+    def change_led_count(self, count):
+        self.canvas.set_led_count(count)
+        self.selection_changed(sorted(self.canvas.selected))
+        self.statusBar().showMessage(f"Layout updated · {count} LEDs")
+
     def selection_changed(self,ids):
         self.sel_label.setText(("Selected LEDs: "+", ".join(map(str,ids))) if ids else "No LED selected")
     def choose_color(self):
@@ -214,13 +242,16 @@ class MainWindow(QMainWindow):
             if len(pts)!=len(cols) or not 1<=len(pts)<=512: raise ValueError("Invalid LED layout")
             self.canvas.layout_points=[(float(x),float(y)) for x,y in pts]
             self.canvas.colors=[QColor(c) for c in cols]; self.canvas.selected.clear(); self.canvas.update()
+            self.led_count.blockSignals(True); self.led_count.setValue(len(pts)); self.led_count.blockSignals(False)
             self.effect.setCurrentText(d.get("effect","Sunset perimeter flow"))
             self.duration.setValue(int(d.get("duration",8))); self.statusBar().showMessage(f"Opened: {path}")
         except Exception as ex: QMessageBox.critical(self,"Could not open project",str(ex))
     def new_project(self):
-        self.canvas.layout_points=self.canvas.default_layout()
+        count=self.led_count.value()
+        self.canvas.layout_points=self.canvas.default_layout()[:count]
         self.canvas.colors=[QColor("#272b36") for _ in self.canvas.layout_points]
-        self.canvas.selected.clear(); self.canvas.update(); self.statusBar().showMessage("New project")
+        self.canvas.set_led_count(count)
+        self.canvas.selected.clear(); self.canvas.update(); self.statusBar().showMessage(f"New project · {count} LEDs")
     def export_cpp(self):
         path,_=QFileDialog.getSaveFileName(self,"Export native effect","","C++ source (*.cpp)")
         if not path:return
